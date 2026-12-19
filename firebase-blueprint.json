@@ -1,0 +1,936 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "School administrator account authorized for full system control.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized school supervisor or counselor.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["director", "supervisor", "counselor"]
+        },
+        "rankTitle": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "categoryCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SchoolSettings": {
+      "title": "SchoolSettings",
+      "description": "Official school metadata, academic year settings, and hashed access passcodes.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "enum": ["boukhebza_mechri"]
+        },
+        "schoolName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "municipality": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "wilaya": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "academicYear": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "directorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "seededDemo": {
+          "type": "boolean"
+        },
+        "appPasswordHash": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^$|^[a-f0-9]{32}:[a-f0-9]{64}$"
+        },
+        "awlyaaPasswordHash": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^$|^[a-f0-9]{32}:[a-f0-9]{64}$"
+        },
+        "auditPasswordHash": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^$|^[a-f0-9]{32}:[a-f0-9]{64}$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["schoolId", "schoolName", "municipality", "wilaya", "academicYear", "directorName", "seededDemo", "updatedBy", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Registered middle school student with all 15 official Ministry registry columns, correspondence notebook barcode, and parent contact.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "enum": ["boukhebza_mechri"]
+        },
+        "nationalId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "lastName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["ذكر", "أنثى"]
+        },
+        "birthDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "bornByJudgment": {
+          "type": "string",
+          "enum": ["نعم", "لا"]
+        },
+        "birthCertType": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "birthRegYear": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "birthCertNumber": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "birthPlace": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "yearLabel": {
+          "type": "string",
+          "enum": ["أولى", "ثانية", "ثالثة", "رابعة"]
+        },
+        "sectionNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "level": {
+          "type": "string",
+          "enum": ["1AM", "2AM", "3AM", "4AM"]
+        },
+        "className": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "schoolingSystem": {
+          "type": "string",
+          "enum": ["خارجي", "نصف داخلي", "داخلي"]
+        },
+        "enrollmentNumber": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "registrationDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "barcode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "parentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "parentPhone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 45000
+        },
+        "biometricId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9_\\-]*$"
+        },
+        "biometricCredentialId": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9_\\-=]*$"
+        },
+        "faceDescriptor": {
+          "type": "string",
+          "maxLength": 1600,
+          "pattern": "^$|^-?[0-9]+(\\.[0-9]+)?(,-?[0-9]+(\\.[0-9]+)?)+$"
+        },
+        "term1Average": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^$|^(20(\\.0{1,2})?|[0-1]?[0-9](\\.[0-9]{1,2})?)$"
+        },
+        "term2Average": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^$|^(20(\\.0{1,2})?|[0-1]?[0-9](\\.[0-9]{1,2})?)$"
+        },
+        "term3Average": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^$|^(20(\\.0{1,2})?|[0-1]?[0-9](\\.[0-9]{1,2})?)$"
+        },
+        "annualAverage": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^$|^(20(\\.0{1,2})?|[0-1]?[0-9](\\.[0-9]{1,2})?)$"
+        },
+        "bemAverage": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^$|^(20(\\.0{1,2})?|[0-1]?[0-9](\\.[0-9]{1,2})?)$"
+        },
+        "portalEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "portalPassword": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "bemFeeStatus": {
+          "type": "string",
+          "enum": ["", "غير معني", "غير مدفوعة", "مدفوعة"]
+        },
+        "streamBranch": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "portalStatus": {
+          "type": "string",
+          "enum": ["", "غير مسجل", "مسجل", "تم التحقق"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "absenceCount": {
+          "type": "integer"
+        },
+        "lateCount": {
+          "type": "integer"
+        },
+        "enrollmentStatus": {
+          "type": "string",
+          "enum": ["active", "struck_off"]
+        },
+        "struckOffDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "struckOffReason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "schoolId",
+        "nationalId",
+        "lastName",
+        "firstName",
+        "fullName",
+        "gender",
+        "birthDate",
+        "bornByJudgment",
+        "birthCertType",
+        "birthRegYear",
+        "birthCertNumber",
+        "birthPlace",
+        "yearLabel",
+        "sectionNumber",
+        "level",
+        "className",
+        "schoolingSystem",
+        "enrollmentNumber",
+        "registrationDate",
+        "barcode",
+        "parentName",
+        "parentPhone",
+        "notes",
+        "absenceCount",
+        "lateCount",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AbsenceRecord": {
+      "title": "AbsenceRecord",
+      "description": "Student absence or lateness record linked to a student.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "enum": ["boukhebza_mechri"]
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "className": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "barcode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "parentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "parentPhone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "session": {
+          "type": "string",
+          "enum": ["morning", "afternoon", "full_day"]
+        },
+        "type": {
+          "type": "string",
+          "enum": ["absence", "late"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unjustified", "justified"]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "notified": {
+          "type": "boolean"
+        },
+        "notifiedChannel": {
+          "type": "string",
+          "enum": ["none", "print", "whatsapp", "sms", "call"]
+        },
+        "recordedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["schoolId", "studentId", "studentName", "className", "barcode", "parentName", "parentPhone", "date", "session", "type", "status", "reason", "notified", "notifiedChannel", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "ParentNotification": {
+      "title": "ParentNotification",
+      "description": "Audit log of parent absence notifications sent or printed.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "enum": ["boukhebza_mechri"]
+        },
+        "absenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "className": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "parentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "parentPhone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["print", "whatsapp", "sms", "call"]
+        },
+        "noticeType": {
+          "type": "string",
+          "enum": ["first_notice", "warning", "summons", "struck_off"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "sentBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["schoolId", "absenceId", "studentId", "studentName", "className", "parentName", "parentPhone", "channel", "noticeType", "message", "sentBy", "createdAt"]
+    },
+    "AttendanceCheckin": {
+      "title": "AttendanceCheckin",
+      "description": "Scanned presence check-in record for a student on a specific date and session.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "enum": ["boukhebza_mechri"]
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "session": {
+          "type": "string",
+          "enum": ["morning", "afternoon", "full_day"]
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "className": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "level": {
+          "type": "string",
+          "enum": ["1AM", "2AM", "3AM", "4AM"]
+        },
+        "barcode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["barcode", "face_recognition", "biometric_sensor", "biometric_device", "biometric_import", "manual"]
+        },
+        "scannedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scannedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["schoolId", "date", "session", "studentId", "studentName", "className", "level", "barcode", "scannedBy", "scannedAt"]
+    },
+    "AwlyaaExternalAccount": {
+      "title": "AwlyaaExternalAccount",
+      "description": "Awlyaa parent portal account imported from Excel or added manually for students not currently enrolled in the active year roster.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "enum": ["boukhebza_mechri"]
+        },
+        "nationalId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^$|^[A-Z0-9\\-]+$"
+        },
+        "lastName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "birthDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "className": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "parentPhone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "portalEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "portalPassword": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "bemFeeStatus": {
+          "type": "string",
+          "enum": ["", "غير معني", "غير مدفوعة", "مدفوعة"]
+        },
+        "streamBranch": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "portalStatus": {
+          "type": "string",
+          "enum": ["", "غير مسجل", "مسجل", "تم التحقق"]
+        },
+        "sourceLabel": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "schoolId",
+        "nationalId",
+        "lastName",
+        "firstName",
+        "fullName",
+        "birthDate",
+        "className",
+        "portalEmail",
+        "portalPassword",
+        "bemFeeStatus",
+        "streamBranch",
+        "portalStatus",
+        "sourceLabel",
+        "notes",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubjectGradeRecord": {
+      "title": "SubjectGradeRecord",
+      "description": "Per-student, per-term subject grades for middle school results analysis.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "enum": ["boukhebza_mechri"]
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nationalId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^$|^[A-Z0-9\\-]+$"
+        },
+        "className": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "level": {
+          "type": "string",
+          "enum": ["1AM", "2AM", "3AM", "4AM"]
+        },
+        "term": {
+          "type": "string",
+          "enum": ["term1", "term2", "term3"]
+        },
+        "scores": {
+          "type": "object",
+          "description": "Map of subject keys (arabic, math, french, english, sciences, physics, history_geo, islamic, civic, info, art, music, sport, amazigh) to numeric grade strings 0..20."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "schoolId",
+        "studentId",
+        "nationalId",
+        "className",
+        "level",
+        "term",
+        "scores",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit trail (historique) of user actions with timestamp, IP address, and device metadata.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "enum": ["boukhebza_mechri"]
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["admin", "director", "supervisor", "counselor"]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "login", "logout", "tab_open", "unlock_gate", "student_action",
+            "attendance_scan", "absence_action", "notification_send",
+            "grades_save", "grades_import", "awlyaa_action", "settings_update",
+            "passcode_change", "audit_open", "audit_export", "audit_delete",
+            "print_export", "year_action", "other"
+          ]
+        },
+        "section": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "ipAddress": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deviceInfo": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "localTimestamp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "schoolId", "actorUid", "actorEmail", "actorName", "actorRole",
+        "action", "section", "details", "ipAddress", "deviceInfo",
+        "localTimestamp", "createdAt"
+      ]
+    },
+    "AcademicYear": {
+      "title": "AcademicYear",
+      "description": "Metadata and summary statistics for an active, upcoming, or archived academic year.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "enum": ["boukhebza_mechri"] },
+        "yearLabel": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "startYear": { "type": "integer" },
+        "endYear": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "archived", "upcoming"] },
+        "isCurrent": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "studentCount": { "type": "integer" },
+        "checkinCount": { "type": "integer" },
+        "absenceCount": { "type": "integer" },
+        "notificationCount": { "type": "integer" },
+        "subjectGradesCount": { "type": "integer" },
+        "awlyaaCount": { "type": "integer" },
+        "lastSnapshotAt": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "schoolId", "yearLabel", "startYear", "endYear", "status", "isCurrent",
+        "notes", "studentCount", "checkinCount", "absenceCount",
+        "notificationCount", "subjectGradesCount", "awlyaaCount",
+        "lastSnapshotAt", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "AcademicYearArchiveChunk": {
+      "title": "AcademicYearArchiveChunk",
+      "description": "Chunked JSON archive snapshot for a specific section of an academic year.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "enum": ["boukhebza_mechri"] },
+        "yearId": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "section": {
+          "type": "string",
+          "enum": ["students", "checkins", "absences", "notifications", "awlyaaAccounts", "subjectGrades"]
+        },
+        "chunkIndex": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "itemCount": { "type": "integer" },
+        "payloadJson": { "type": "string", "maxLength": 750000 },
+        "savedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "schoolId", "yearId", "section", "chunkIndex", "chunkCount",
+        "itemCount", "payloadJson", "savedBy", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized school administrator accounts."
+    },
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Authorized school supervisors and counselors."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SchoolSettings" },
+      "description": "School settings document ('school')."
+    },
+    "/academicYears/{yearId}": {
+      "schema": { "$ref": "#/entities/AcademicYear" },
+      "description": "Academic years registry (past archived, active, and upcoming years) with record counts."
+    },
+    "/academicYears/{yearId}/archiveChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/AcademicYearArchiveChunk" },
+      "description": "Chunked JSON snapshots holding all students, grades, absences, checkins, notifications, and Awlyaa data per year."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "School student directory with all 15 official columns, photoUrl, barcode IDs, and parent contact info."
+    },
+    "/awlyaaAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/AwlyaaExternalAccount" },
+      "description": "Awlyaa accounts for students outside the active year's roster."
+    },
+    "/subjectGrades/{recordId}": {
+      "schema": { "$ref": "#/entities/SubjectGradeRecord" },
+      "description": "Per-student, per-term subject scores for class and subject results analysis."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Secret admin-readable append-only audit log of user actions, timestamps, and IP addresses."
+    },
+    "/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/AttendanceCheckin" },
+      "description": "Scanned present attendance check-ins used to reconcile against the full student list."
+    },
+    "/absences/{absenceId}": {
+      "schema": { "$ref": "#/entities/AbsenceRecord" },
+      "description": "Daily student absence and lateness records."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/ParentNotification" },
+      "description": "Log of parent absence notifications via print, WhatsApp, SMS, or phone."
+    }
+  }
+}

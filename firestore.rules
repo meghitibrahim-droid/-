@@ -1,0 +1,674 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalPhone(phone) {
+      return phone is string && (
+        phone == '' ||
+        (phone.size() >= 8 && phone.size() <= 20 && phone.matches('^[0-9+\\s\\-]+$'))
+      );
+    }
+
+    function isValidOptionalPasscodeHash(val) {
+      return val is string &&
+        val.size() <= 200 &&
+        (val == '' || val.matches('^[a-f0-9]{32}:[a-f0-9]{64}$'));
+    }
+
+    function isValidOptionalPhotoUrl(data) {
+      return !('photoUrl' in data) || (
+        data.photoUrl is string &&
+        data.photoUrl.size() <= 45000 &&
+        (
+          data.photoUrl == '' ||
+          data.photoUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$') ||
+          data.photoUrl.matches('^https://.*')
+        )
+      );
+    }
+
+    function isValidOptionalBiometricId(data) {
+      return !('biometricId' in data) || (
+        data.biometricId is string &&
+        data.biometricId.size() <= 32 &&
+        (data.biometricId == '' || data.biometricId.matches('^[A-Za-z0-9_\\-]+$'))
+      );
+    }
+
+    function isValidOptionalBiometricCredentialId(data) {
+      return !('biometricCredentialId' in data) || (
+        data.biometricCredentialId is string &&
+        data.biometricCredentialId.size() <= 512 &&
+        (data.biometricCredentialId == '' || data.biometricCredentialId.matches('^[A-Za-z0-9_\\-=]+$'))
+      );
+    }
+
+    function isValidOptionalCheckinMethod(data) {
+      return !('method' in data) || (
+        data.method in ['barcode', 'face_recognition', 'biometric_sensor', 'biometric_device', 'biometric_import', 'manual']
+      );
+    }
+
+    function isValidOptionalFaceDescriptor(data) {
+      return !('faceDescriptor' in data) || (
+        data.faceDescriptor is string &&
+        data.faceDescriptor.size() <= 1600 &&
+        (
+          data.faceDescriptor == '' ||
+          data.faceDescriptor.matches('^-?[0-9]+(\\.[0-9]+)?(,-?[0-9]+(\\.[0-9]+)?)+$')
+        )
+      );
+    }
+
+    function isValidOptionalGradeValue(val) {
+      return val is string &&
+        val.size() <= 6 &&
+        (
+          val == '' ||
+          val.matches('^(20(\\.0{1,2})?|[0-1]?[0-9](\\.[0-9]{1,2})?)$')
+        );
+    }
+
+    function isValidOptionalStudentGrades(data) {
+      return (!('term1Average' in data) || isValidOptionalGradeValue(data.term1Average)) &&
+        (!('term2Average' in data) || isValidOptionalGradeValue(data.term2Average)) &&
+        (!('term3Average' in data) || isValidOptionalGradeValue(data.term3Average)) &&
+        (!('annualAverage' in data) || isValidOptionalGradeValue(data.annualAverage)) &&
+        (!('bemAverage' in data) || isValidOptionalGradeValue(data.bemAverage));
+    }
+
+    function isValidOptionalAwlyaaFields(data) {
+      return (!('portalEmail' in data) || (
+          data.portalEmail is string &&
+          data.portalEmail.size() <= 160 &&
+          (data.portalEmail == '' || data.portalEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'))
+        )) &&
+        (!('portalPassword' in data) || (
+          data.portalPassword is string &&
+          data.portalPassword.size() <= 100
+        )) &&
+        (!('bemFeeStatus' in data) || (
+          data.bemFeeStatus in ['', 'غير معني', 'غير مدفوعة', 'مدفوعة']
+        )) &&
+        (!('streamBranch' in data) || (
+          data.streamBranch is string &&
+          data.streamBranch.size() <= 80
+        )) &&
+        (!('portalStatus' in data) || (
+          data.portalStatus in ['', 'غير مسجل', 'مسجل', 'تم التحقق']
+        ));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'meghitibrahim@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isAuthorizedStaff() {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'rankTitle', 'categoryCode', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['director', 'supervisor', 'counselor'] &&
+        (!('rankTitle' in data) || (data.rankTitle is string && data.rankTitle.size() <= 100)) &&
+        (!('categoryCode' in data) || (data.categoryCode is string && data.categoryCode.size() <= 40)) &&
+        data.active is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolSettings(data) {
+      return data.keys().hasAll(['schoolId', 'schoolName', 'municipality', 'wilaya', 'academicYear', 'directorName', 'seededDemo', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'schoolName', 'municipality', 'wilaya', 'academicYear', 'directorName', 'seededDemo', 'appPasswordHash', 'awlyaaPasswordHash', 'auditPasswordHash', 'updatedBy', 'updatedAt']) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120 &&
+        data.municipality is string && data.municipality.size() >= 2 && data.municipality.size() <= 100 &&
+        data.wilaya is string && data.wilaya.size() >= 2 && data.wilaya.size() <= 80 &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+        data.directorName is string && data.directorName.size() <= 100 &&
+        data.seededDemo is bool &&
+        (!('appPasswordHash' in data) || isValidOptionalPasscodeHash(data.appPasswordHash)) &&
+        (!('awlyaaPasswordHash' in data) || isValidOptionalPasscodeHash(data.awlyaaPasswordHash)) &&
+        (!('auditPasswordHash' in data) || isValidOptionalPasscodeHash(data.auditPasswordHash)) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOptionalEnrollmentFields(data) {
+      return (!('enrollmentStatus' in data) || data.enrollmentStatus in ['active', 'struck_off']) &&
+        (!('struckOffDate' in data) || (
+          data.struckOffDate is string &&
+          data.struckOffDate.size() <= 10 &&
+          (data.struckOffDate == '' || data.struckOffDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        )) &&
+        (!('struckOffReason' in data) || (data.struckOffReason is string && data.struckOffReason.size() <= 200));
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'schoolId', 'nationalId', 'lastName', 'firstName', 'fullName',
+          'gender', 'birthDate', 'bornByJudgment', 'birthCertType',
+          'birthRegYear', 'birthCertNumber', 'birthPlace', 'yearLabel',
+          'sectionNumber', 'level', 'className', 'schoolingSystem',
+          'enrollmentNumber', 'registrationDate', 'barcode',
+          'parentName', 'parentPhone', 'notes', 'absenceCount', 'lateCount',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolId', 'nationalId', 'lastName', 'firstName', 'fullName',
+          'gender', 'birthDate', 'bornByJudgment', 'birthCertType',
+          'birthRegYear', 'birthCertNumber', 'birthPlace', 'yearLabel',
+          'sectionNumber', 'level', 'className', 'schoolingSystem',
+          'enrollmentNumber', 'registrationDate', 'barcode',
+          'parentName', 'parentPhone', 'photoUrl', 'biometricId', 'biometricCredentialId',
+          'faceDescriptor', 'term1Average', 'term2Average', 'term3Average',
+          'annualAverage', 'bemAverage', 'portalEmail', 'portalPassword',
+          'bemFeeStatus', 'streamBranch', 'portalStatus', 'notes', 'absenceCount', 'lateCount',
+          'enrollmentStatus', 'struckOffDate', 'struckOffReason',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        data.nationalId is string && data.nationalId.size() >= 4 && data.nationalId.size() <= 32 && data.nationalId.matches('^[A-Z0-9\\-]+$') &&
+        data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 60 &&
+        data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 60 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.gender in ['ذكر', 'أنثى'] &&
+        data.birthDate is string && data.birthDate.size() <= 10 &&
+        data.bornByJudgment in ['نعم', 'لا'] &&
+        data.birthCertType is string && data.birthCertType.size() <= 20 &&
+        data.birthRegYear is string && data.birthRegYear.size() <= 10 &&
+        data.birthCertNumber is string && data.birthCertNumber.size() <= 20 &&
+        data.birthPlace is string && data.birthPlace.size() <= 60 &&
+        data.yearLabel in ['أولى', 'ثانية', 'ثالثة', 'رابعة'] &&
+        data.sectionNumber is string && data.sectionNumber.size() >= 1 && data.sectionNumber.size() <= 10 &&
+        data.level in ['1AM', '2AM', '3AM', '4AM'] &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 30 &&
+        data.schoolingSystem in ['خارجي', 'نصف داخلي', 'داخلي'] &&
+        data.enrollmentNumber is string && data.enrollmentNumber.size() <= 20 &&
+        data.registrationDate is string && data.registrationDate.size() <= 10 &&
+        data.barcode is string && data.barcode.size() >= 4 && data.barcode.size() <= 32 && data.barcode.matches('^[A-Z0-9\\-]+$') &&
+        data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 100 &&
+        isValidOptionalPhone(data.parentPhone) &&
+        isValidOptionalPhotoUrl(data) &&
+        isValidOptionalBiometricId(data) &&
+        isValidOptionalBiometricCredentialId(data) &&
+        isValidOptionalFaceDescriptor(data) &&
+        isValidOptionalStudentGrades(data) &&
+        isValidOptionalAwlyaaFields(data) &&
+        isValidOptionalEnrollmentFields(data) &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.absenceCount is int && data.absenceCount >= 0 && data.absenceCount <= 500 &&
+        data.lateCount is int && data.lateCount >= 0 && data.lateCount <= 500 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCheckin(data) {
+      return data.keys().hasAll(['schoolId', 'date', 'session', 'studentId', 'studentName', 'className', 'level', 'barcode', 'scannedBy', 'scannedAt']) &&
+        data.keys().hasOnly(['schoolId', 'date', 'session', 'studentId', 'studentName', 'className', 'level', 'barcode', 'method', 'scannedBy', 'scannedAt']) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.session in ['morning', 'afternoon', 'full_day'] &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 30 &&
+        data.level in ['1AM', '2AM', '3AM', '4AM'] &&
+        data.barcode is string && data.barcode.size() >= 4 && data.barcode.size() <= 32 && data.barcode.matches('^[A-Z0-9\\-]+$') &&
+        isValidOptionalCheckinMethod(data) &&
+        isValidId(data.scannedBy) &&
+        data.scannedAt is timestamp;
+    }
+
+    function isValidAbsence(data) {
+      return data.keys().hasAll(['schoolId', 'studentId', 'studentName', 'className', 'barcode', 'parentName', 'parentPhone', 'date', 'session', 'type', 'status', 'reason', 'notified', 'notifiedChannel', 'recordedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['schoolId', 'studentId', 'studentName', 'className', 'barcode', 'parentName', 'parentPhone', 'date', 'session', 'type', 'status', 'reason', 'notified', 'notifiedChannel', 'recordedBy', 'createdAt', 'updatedAt']) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 30 &&
+        data.barcode is string && data.barcode.size() >= 4 && data.barcode.size() <= 32 && data.barcode.matches('^[A-Z0-9\\-]+$') &&
+        data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 100 &&
+        isValidOptionalPhone(data.parentPhone) &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.session in ['morning', 'afternoon', 'full_day'] &&
+        data.type in ['absence', 'late'] &&
+        data.status in ['unjustified', 'justified'] &&
+        data.reason is string && data.reason.size() <= 300 &&
+        data.notified is bool &&
+        data.notifiedChannel in ['none', 'print', 'whatsapp', 'sms', 'call'] &&
+        isValidId(data.recordedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAwlyaaExternalAccount(data) {
+      return data.keys().hasAll([
+          'schoolId', 'nationalId', 'lastName', 'firstName', 'fullName',
+          'birthDate', 'className', 'portalEmail', 'portalPassword',
+          'bemFeeStatus', 'streamBranch', 'portalStatus',
+          'sourceLabel', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolId', 'nationalId', 'lastName', 'firstName', 'fullName',
+          'birthDate', 'className', 'parentPhone', 'portalEmail', 'portalPassword',
+          'bemFeeStatus', 'streamBranch', 'portalStatus',
+          'sourceLabel', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        data.nationalId is string && data.nationalId.size() <= 32 &&
+        (data.nationalId == '' || data.nationalId.matches('^[A-Z0-9\\-]+$')) &&
+        data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 60 &&
+        data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 60 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.birthDate is string && data.birthDate.size() <= 10 &&
+        data.className is string && data.className.size() <= 30 &&
+        (!('parentPhone' in data) || isValidOptionalPhone(data.parentPhone)) &&
+        data.sourceLabel is string && data.sourceLabel.size() <= 100 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        isValidOptionalAwlyaaFields(data) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['schoolId', 'absenceId', 'studentId', 'studentName', 'className', 'parentName', 'parentPhone', 'channel', 'noticeType', 'message', 'sentBy', 'createdAt']) &&
+        data.keys().hasOnly(['schoolId', 'absenceId', 'studentId', 'studentName', 'className', 'parentName', 'parentPhone', 'channel', 'noticeType', 'message', 'sentBy', 'createdAt']) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        isValidId(data.absenceId) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 30 &&
+        data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 100 &&
+        isValidOptionalPhone(data.parentPhone) &&
+        data.channel in ['print', 'whatsapp', 'sms', 'call'] &&
+        data.noticeType in ['first_notice', 'warning', 'summons', 'struck_off'] &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 1000 &&
+        data.sentBy == request.auth.uid &&
+        data.createdAt == request.time;
+    }
+
+    function isValidSubjectScoresMap(scores) {
+      return scores is map &&
+        scores.size() <= 16 &&
+        scores.keys().hasOnly([
+          'arabic', 'math', 'french', 'english', 'sciences', 'physics',
+          'history_geo', 'islamic', 'civic', 'info', 'art', 'music',
+          'sport', 'amazigh'
+        ]) &&
+        (!('arabic' in scores) || isValidOptionalGradeValue(scores.arabic)) &&
+        (!('math' in scores) || isValidOptionalGradeValue(scores.math)) &&
+        (!('french' in scores) || isValidOptionalGradeValue(scores.french)) &&
+        (!('english' in scores) || isValidOptionalGradeValue(scores.english)) &&
+        (!('sciences' in scores) || isValidOptionalGradeValue(scores.sciences)) &&
+        (!('physics' in scores) || isValidOptionalGradeValue(scores.physics)) &&
+        (!('history_geo' in scores) || isValidOptionalGradeValue(scores.history_geo)) &&
+        (!('islamic' in scores) || isValidOptionalGradeValue(scores.islamic)) &&
+        (!('civic' in scores) || isValidOptionalGradeValue(scores.civic)) &&
+        (!('info' in scores) || isValidOptionalGradeValue(scores.info)) &&
+        (!('art' in scores) || isValidOptionalGradeValue(scores.art)) &&
+        (!('music' in scores) || isValidOptionalGradeValue(scores.music)) &&
+        (!('sport' in scores) || isValidOptionalGradeValue(scores.sport)) &&
+        (!('amazigh' in scores) || isValidOptionalGradeValue(scores.amazigh));
+    }
+
+    function isValidSubjectGradeRecord(data) {
+      return data.keys().hasAll([
+          'schoolId', 'studentId', 'nationalId', 'className', 'level', 'term',
+          'scores', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolId', 'studentId', 'nationalId', 'className', 'level', 'term',
+          'scores', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        isValidId(data.studentId) &&
+        data.nationalId is string && data.nationalId.size() <= 32 &&
+        (data.nationalId == '' || data.nationalId.matches('^[A-Z0-9\\-]+$')) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 30 &&
+        data.level in ['1AM', '2AM', '3AM', '4AM'] &&
+        data.term in ['term1', 'term2', 'term3'] &&
+        isValidSubjectScoresMap(data.scores) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'schoolId', 'actorUid', 'actorEmail', 'actorName', 'actorRole',
+          'action', 'section', 'details', 'ipAddress', 'deviceInfo',
+          'localTimestamp', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolId', 'actorUid', 'actorEmail', 'actorName', 'actorRole',
+          'action', 'section', 'details', 'ipAddress', 'deviceInfo',
+          'localTimestamp', 'createdAt'
+        ]) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        isValidId(data.actorUid) &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.actorName is string && data.actorName.size() <= 100 &&
+        data.actorRole in ['admin', 'director', 'supervisor', 'counselor'] &&
+        data.action in [
+          'login', 'logout', 'tab_open', 'unlock_gate', 'student_action',
+          'attendance_scan', 'absence_action', 'notification_send',
+          'grades_save', 'grades_import', 'awlyaa_action', 'settings_update',
+          'passcode_change', 'audit_open', 'audit_export', 'audit_delete',
+          'print_export', 'year_action', 'other'
+        ] &&
+        data.section is string && data.section.size() <= 60 &&
+        data.details is string && data.details.size() <= 500 &&
+        data.ipAddress is string && data.ipAddress.size() <= 64 &&
+        data.deviceInfo is string && data.deviceInfo.size() <= 200 &&
+        data.localTimestamp is string && data.localTimestamp.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAcademicYear(data) {
+      return data.keys().hasAll([
+          'schoolId', 'yearLabel', 'startYear', 'endYear', 'status', 'isCurrent',
+          'notes', 'studentCount', 'checkinCount', 'absenceCount',
+          'notificationCount', 'subjectGradesCount', 'awlyaaCount',
+          'lastSnapshotAt', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolId', 'yearLabel', 'startYear', 'endYear', 'status', 'isCurrent',
+          'notes', 'studentCount', 'checkinCount', 'absenceCount',
+          'notificationCount', 'subjectGradesCount', 'awlyaaCount',
+          'lastSnapshotAt', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        data.yearLabel is string && data.yearLabel.size() >= 4 && data.yearLabel.size() <= 20 &&
+        data.startYear is int && data.startYear >= 2000 && data.startYear <= 2100 &&
+        data.endYear is int && data.endYear >= 2001 && data.endYear <= 2101 &&
+        data.endYear == data.startYear + 1 &&
+        data.status in ['active', 'archived', 'upcoming'] &&
+        data.isCurrent is bool &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 50000 &&
+        data.checkinCount is int && data.checkinCount >= 0 && data.checkinCount <= 500000 &&
+        data.absenceCount is int && data.absenceCount >= 0 && data.absenceCount <= 500000 &&
+        data.notificationCount is int && data.notificationCount >= 0 && data.notificationCount <= 500000 &&
+        data.subjectGradesCount is int && data.subjectGradesCount >= 0 && data.subjectGradesCount <= 500000 &&
+        data.awlyaaCount is int && data.awlyaaCount >= 0 && data.awlyaaCount <= 50000 &&
+        data.lastSnapshotAt is string && data.lastSnapshotAt.size() <= 40 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicYearChunk(data, yearId) {
+      return data.keys().hasAll([
+          'schoolId', 'yearId', 'section', 'chunkIndex', 'chunkCount',
+          'itemCount', 'payloadJson', 'savedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolId', 'yearId', 'section', 'chunkIndex', 'chunkCount',
+          'itemCount', 'payloadJson', 'savedBy', 'updatedAt'
+        ]) &&
+        data.schoolId == 'boukhebza_mechri' &&
+        data.yearId == yearId &&
+        data.section in ['students', 'checkins', 'absences', 'notifications', 'awlyaaAccounts', 'subjectGrades'] &&
+        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 200 &&
+        data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 200 &&
+        data.itemCount is int && data.itemCount >= 0 && data.itemCount <= 50000 &&
+        data.payloadJson is string && data.payloadJson.size() <= 750000 &&
+        data.savedBy == request.auth.uid &&
+        data.updatedAt == request.time;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Match Blocks
+    // ---------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin() && existing().uid is string;
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == uid && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /staff/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin() && existing().uid is string;
+      allow create: if isAdmin() && isValidId(uid) && isValidStaffMember(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(uid) && isValidStaffMember(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'rankTitle', 'categoryCode', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /settings/{settingId} {
+      allow get: if isAuthorizedStaff() && settingId == 'school';
+      allow list: if false;
+      allow create, update: if isAdmin() && settingId == 'school' && isValidSchoolSettings(incoming());
+      allow delete: if false;
+    }
+
+    match /students/{studentId} {
+      allow get: if isAuthorizedStaff() && isValidId(studentId);
+      allow list: if isAuthorizedStaff() && existing().schoolId == 'boukhebza_mechri';
+      allow create: if isAuthorizedStaff() && isValidId(studentId) && isValidStudent(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorizedStaff() && isValidId(studentId) && isValidStudent(incoming()) &&
+        incoming().schoolId == existing().schoolId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'nationalId', 'lastName', 'firstName', 'fullName',
+            'gender', 'birthDate', 'bornByJudgment', 'birthCertType',
+            'birthRegYear', 'birthCertNumber', 'birthPlace', 'yearLabel',
+            'sectionNumber', 'level', 'className', 'schoolingSystem',
+            'enrollmentNumber', 'registrationDate', 'barcode',
+            'parentName', 'parentPhone', 'photoUrl', 'biometricId', 'biometricCredentialId',
+            'faceDescriptor', 'term1Average', 'term2Average', 'term3Average',
+            'annualAverage', 'bemAverage', 'portalEmail', 'portalPassword',
+            'bemFeeStatus', 'streamBranch', 'portalStatus', 'notes', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['absenceCount', 'lateCount', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['enrollmentStatus', 'struckOffDate', 'struckOffReason', 'updatedAt'])
+        );
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+
+    match /checkins/{checkinId} {
+      allow get: if isAuthorizedStaff() && isValidId(checkinId);
+      allow list: if isAuthorizedStaff() && existing().schoolId == 'boukhebza_mechri';
+      allow create: if isAuthorizedStaff() && isValidId(checkinId) && isValidCheckin(incoming()) &&
+        incoming().scannedBy == request.auth.uid &&
+        incoming().scannedAt == request.time &&
+        (
+          exists(/databases/$(database)/documents/students/$(incoming().studentId)) ||
+          existsAfter(/databases/$(database)/documents/students/$(incoming().studentId))
+        );
+      allow update: if false;
+      allow delete: if isAuthorizedStaff() && isValidId(checkinId);
+    }
+
+    match /absences/{absenceId} {
+      allow get: if isAuthorizedStaff() && isValidId(absenceId);
+      allow list: if isAuthorizedStaff() && existing().schoolId == 'boukhebza_mechri';
+      allow create: if isAuthorizedStaff() && isValidId(absenceId) && isValidAbsence(incoming()) &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          exists(/databases/$(database)/documents/students/$(incoming().studentId)) ||
+          existsAfter(/databases/$(database)/documents/students/$(incoming().studentId))
+        );
+      allow update: if isAuthorizedStaff() && isValidId(absenceId) && isValidAbsence(incoming()) &&
+        incoming().schoolId == existing().schoolId &&
+        incoming().studentId == existing().studentId &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reason', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['notified', 'notifiedChannel', 'updatedAt'])
+        );
+      allow delete: if isAdmin() && isValidId(absenceId);
+    }
+
+    match /awlyaaAccounts/{accountId} {
+      allow get: if isAuthorizedStaff() && isValidId(accountId);
+      allow list: if isAuthorizedStaff() && existing().schoolId == 'boukhebza_mechri';
+      allow create: if isAuthorizedStaff() && isValidId(accountId) && isValidAwlyaaExternalAccount(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorizedStaff() && isValidId(accountId) && isValidAwlyaaExternalAccount(incoming()) &&
+        incoming().schoolId == existing().schoolId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'nationalId', 'lastName', 'firstName', 'fullName',
+            'birthDate', 'className', 'parentPhone', 'portalEmail', 'portalPassword',
+            'bemFeeStatus', 'streamBranch', 'portalStatus',
+            'sourceLabel', 'notes', 'updatedAt'
+          ])
+        );
+      allow delete: if isAuthorizedStaff() && isValidId(accountId);
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isAuthorizedStaff() && isValidId(notificationId);
+      allow list: if isAuthorizedStaff() && existing().schoolId == 'boukhebza_mechri';
+      allow create: if isAuthorizedStaff() && isValidId(notificationId) && isValidNotification(incoming()) &&
+        exists(/databases/$(database)/documents/absences/$(incoming().absenceId)) &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    match /subjectGrades/{recordId} {
+      allow get: if isAuthorizedStaff() && isValidId(recordId);
+      allow list: if isAuthorizedStaff() && existing().schoolId == 'boukhebza_mechri';
+      allow create: if isAuthorizedStaff() && isValidId(recordId) && isValidSubjectGradeRecord(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          exists(/databases/$(database)/documents/students/$(incoming().studentId)) ||
+          existsAfter(/databases/$(database)/documents/students/$(incoming().studentId))
+        );
+      allow update: if isAuthorizedStaff() && isValidId(recordId) && isValidSubjectGradeRecord(incoming()) &&
+        incoming().schoolId == existing().schoolId &&
+        incoming().studentId == existing().studentId &&
+        incoming().term == existing().term &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['nationalId', 'className', 'level', 'scores', 'updatedAt'])
+        );
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin() && existing().schoolId == 'boukhebza_mechri';
+      allow create: if isAuthorizedStaff() && isValidId(logId) && isValidActivityLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    match /academicYears/{yearId} {
+      allow get: if isAuthorizedStaff() && isValidId(yearId);
+      allow list: if isAuthorizedStaff() && existing().schoolId == 'boukhebza_mechri';
+      allow create: if isAuthorizedStaff() && isValidId(yearId) && isValidAcademicYear(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorizedStaff() && isValidId(yearId) && isValidAcademicYear(incoming()) &&
+        incoming().schoolId == existing().schoolId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'notes', 'status', 'studentCount', 'checkinCount', 'absenceCount',
+            'notificationCount', 'subjectGradesCount', 'awlyaaCount',
+            'lastSnapshotAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isAdmin() && isValidId(yearId) && existing().isCurrent == false;
+
+      match /archiveChunks/{chunkId} {
+        allow get: if isAuthorizedStaff() && isValidId(yearId) && isValidId(chunkId);
+        allow list: if isAuthorizedStaff() && isValidId(yearId) && existing().schoolId == 'boukhebza_mechri';
+        allow create, update: if isAuthorizedStaff() && isValidId(yearId) && isValidId(chunkId) &&
+          isValidAcademicYearChunk(incoming(), yearId);
+        allow delete: if isAdmin() && isValidId(yearId) && isValidId(chunkId);
+      }
+    }
+  }
+}

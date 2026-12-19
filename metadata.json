@@ -1,0 +1,6 @@
+{
+  "name": "متوسطة بوخبزة المشري - نظام متابعة الغيابات",
+  "description": "نظام إدارة وتسجيل غيابات وتأخرات تلاميذ متوسطة بوخبزة المشري سيدي امحمد بن عودة مع طباعة ملصقات الكود بار لدفتر المراسلة وإشعار الأولياء.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">غياب المشري</string>
+    <string name="title_activity_main">غياب المشري</string>
+    <string name="package_name">dz.boukhebza.attendance</string>
+    <string name="custom_url_scheme">dz.boukhebza.attendance</string>
+</resources>
